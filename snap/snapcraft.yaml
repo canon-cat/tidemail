@@ -1,0 +1,81 @@
+name: tidemail
+base: bare
+build-base: core24
+adopt-info: tidemail
+title: TideMail
+summary: Keyboard-first terminal email client
+description: |
+  TideMail is a terminal mail client: your accounts, message list, and
+  reading pane live on one screen. It speaks IMAP and SMTP, stores its
+  cache locally, and gives the keyboard the good seat.
+
+  Headless commands let scripts and AI agents use your configured accounts
+  and persistent queue to list, search, and read cached mail, draft and
+  send with Markdown or attachments, and process the outbox:
+
+    tidemail messages list --unread --json
+    tidemail draft create --to me@example.com --subject "Draft" --body-file message.md
+    tidemail send --to me@example.com --subject "Hello" --body "Hello" --yes
+    tidemail outbox process --json
+    # use the following to see the man(1) page:
+    man -l <(tidemail man)
+
+license: MIT
+grade: stable
+confinement: strict
+
+contact: https://github.com/allisonhere/tidemail/issues
+source-code: https://github.com/allisonhere/tidemail
+website: https://github.com/allisonhere/tidemail
+issues: https://github.com/allisonhere/tidemail/issues
+
+apps:
+  tidemail:
+    command: bin/tidemail
+    plugs:
+      - network
+      - home
+      - removable-media
+
+parts:
+  tidemail:
+    plugin: go
+    source: .
+    build-snaps:
+      - go/1.26/stable
+    build-packages:
+      - git
+    override-pull: |
+      craftctl default
+      if [ -s "$CRAFT_PROJECT_DIR/snap/VERSION_OVERRIDE" ]; then
+        # just build the current tree, useful for development
+        version=$(cat "$CRAFT_PROJECT_DIR/snap/VERSION_OVERRIDE")
+      else
+        version=$(git describe --tags --abbrev=0)
+        git checkout tags/$version
+      fi
+      craftctl set version=$(echo "$version" | sed 's/^v//')
+    override-build: |
+      craftctl default
+      # Embed the release version (derived from the tag in override-pull, so it
+      # always matches the adopt-info version); the plain plugin build stamps
+      # main.version as "dev".
+      version=$(craftctl get version)
+      # Mark this as a packaged build: its package manager owns updates, so the
+      # in-app GitHub checker must not run. Other builds leave it unset.
+      ldflags="-s -w -X main.version=$version"
+      ldflags="$ldflags -X 'github.com/allisonhere/tidemail/internal/update.UpdatesManagedExternally=sudo snap refresh tidemail'"
+      CGO_ENABLED=0 go build -ldflags "$ldflags" -o $CRAFT_PART_INSTALL/bin/tidemail .
+      # Ship the man page as a standalone file at $SNAP/man/ (upstream install.sh
+      # puts it in ~/.local/share/man; a snap can't write there, so it's exposed
+      # in-package; printable via `tidemail man`).
+      install -Dm644 man/tidemail.1 $CRAFT_PART_INSTALL/man/tidemail.1
+      # Desktop integration: reuse the upstream .desktop as-is; snapd rewrites
+      # Exec to `snap run tidemail` and resolves Icon=tidemail from meta/gui/.
+      install -Dm644 packaging/linux/tidemail.desktop $CRAFT_PART_INSTALL/meta/gui/tidemail.desktop
+      install -Dm644 images/tidemail-icon.png $CRAFT_PART_INSTALL/meta/gui/icon.png
+      install -Dm644 images/tidemail-icon.png $CRAFT_PART_INSTALL/meta/gui/tidemail.png
+    prime:
+      - bin/tidemail
+      - man/
+      - meta/gui/
