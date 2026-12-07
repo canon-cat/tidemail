@@ -66,13 +66,11 @@ parts:
       ldflags="-s -w -X main.version=$version"
       ldflags="$ldflags -X 'github.com/allisonhere/tidemail/internal/update.UpdatesManagedExternally=sudo snap refresh tidemail'"
       CGO_ENABLED=0 go build -ldflags "$ldflags" -o $CRAFT_PART_INSTALL/bin/tidemail .
-      # Ship the man page as a standalone file at $SNAP/man/ (upstream install.sh
-      # puts it in ~/.local/share/man; a snap can't write there, so it's exposed
-      # in-package; printable via `tidemail man`).
+      # option: ship the man page as a standalone file at $SNAP/man/
       install -Dm644 man/tidemail.1 $CRAFT_PART_INSTALL/man/tidemail.1
-      # Desktop integration: reuse the upstream .desktop as-is; snapd rewrites
-      # Exec to `snap run tidemail` and resolves Icon=tidemail from meta/gui/.
-      install -Dm644 packaging/linux/tidemail.desktop $CRAFT_PART_INSTALL/meta/gui/tidemail.desktop
+      # desktop integration
+      install -dm755 $CRAFT_PART_INSTALL/meta/gui/
+      sed -e 's|^Icon=tidemail|Icon=${SNAP}/meta/gui/tidemail.png|' packaging/linux/tidemail.desktop > $CRAFT_PART_INSTALL/meta/gui/tidemail.desktop
       install -Dm644 images/tidemail-icon.png $CRAFT_PART_INSTALL/meta/gui/icon.png
       install -Dm644 images/tidemail-icon.png $CRAFT_PART_INSTALL/meta/gui/tidemail.png
     prime:
